@@ -84,8 +84,6 @@ jobs:
       MSI_PLATFORM: ${{ matrix.job.arch == 'aarch64' && 'ARM64' || 'x64' }}
     strategy:
       fail-fast: false
-    strategy:
-      fail-fast: false
       matrix:
         job:
           - {
