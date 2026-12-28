@@ -1022,10 +1022,21 @@ class InputModel {
       );
 
   String? _matchFixedAltSpaceTab(PhysicalKeyboardKey key) {
-    if (isViewCamera || key != PhysicalKeyboardKey.space) return null;
+    if (isViewCamera) return null;
+    if (key != PhysicalKeyboardKey.space &&
+        key != PhysicalKeyboardKey.arrowLeft &&
+        key != PhysicalKeyboardKey.arrowRight) {
+      return null;
+    }
     final pressed = HardwareKeyboard.instance.physicalKeysPressed;
     final left = pressed.contains(PhysicalKeyboardKey.altLeft);
     final right = pressed.contains(PhysicalKeyboardKey.altRight);
+    if (key == PhysicalKeyboardKey.arrowLeft && (left || right)) {
+      return kShortcutActionSwitchTabPrev;
+    }
+    if (key == PhysicalKeyboardKey.arrowRight && (left || right)) {
+      return kShortcutActionSwitchTabNext;
+    }
     if (left == right) return null;
     return left ? kShortcutActionSwitchTabPrev : kShortcutActionSwitchTabNext;
   }

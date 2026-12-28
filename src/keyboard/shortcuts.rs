@@ -464,8 +464,9 @@ pub fn transfer_released_modifiers(from: &hbb_common::SessionID, to: &hbb_common
 
 /// Fixed local tab-switch hotkeys, active while keyboard capture is owned by a
 /// session and independent of the configurable bindings: Left Alt + Space goes
-/// to the previous tab, Right Alt + Space to the next tab. Both run on key
-/// release like the other tab-switch actions.
+/// to the previous tab, Right Alt + Space to the next tab; Alt + Left/Right
+/// arrow give the same result without colliding with the Windows system menu.
+/// Both run on key release like the other tab-switch actions.
 #[cfg(feature = "flutter")]
 fn alt_space_action(left: bool, right: bool) -> Option<&'static str> {
     match (left, right) {
@@ -476,27 +477,69 @@ fn alt_space_action(left: bool, right: bool) -> Option<&'static str> {
 }
 
 #[cfg(feature = "flutter")]
-fn match_alt_space_tab_switch(event: &rdev::Event) -> Option<&'static str> {
-    use rdev::{EventType, Key};
-    if !matches!(event.event_type, EventType::KeyPress(Key::Space)) {
+fn alt_tab_action(key: rdev::Key, left: bool, right: bool) -> Option<&'static str> {
+    if !left && !right {
         return None;
     }
+    match key {
+        rdev::Key::Space => alt_space_action(left, right),
+        rdev::Key::LeftArrow => Some(action_id::SWITCH_TAB_PREV),
+        rdev::Key::RightArrow => Some(action_id::SWITCH_TAB_NEXT),
+        _ => None,
+    }
+}
+
+/// Combine the cached modifier state (from the grab loop's event stream) with
+/// the live physical key state on Windows: either source seeing Alt is enough,
+/// so a fast chord is not lost when one of them lags.
+#[cfg(feature = "flutter")]
+fn alt_tab_modifiers() -> (bool, bool, bool, bool) {
+    use rdev::Key;
+    let (cached_left, cached_right) = {
+        let state = super::MODIFIERS_STATE.lock().unwrap();
+        (
+            state.get(&Key::Alt) == Some(&true),
+            state.get(&Key::AltGr) == Some(&true),
+        )
+    };
     #[cfg(target_os = "windows")]
     {
-        // Read the live physical Alt state: a fast Alt+Space chord can reach
-        // the matcher before the cached MODIFIERS_STATE reflects Alt's keydown.
         use winapi::um::winuser::{GetAsyncKeyState, VK_LMENU, VK_RMENU};
-        let left = unsafe { GetAsyncKeyState(VK_LMENU) } as u16 & 0x8000 != 0;
-        let right = unsafe { GetAsyncKeyState(VK_RMENU) } as u16 & 0x8000 != 0;
-        alt_space_action(left, right)
+        let async_left = unsafe { GetAsyncKeyState(VK_LMENU) } as u16 & 0x8000 != 0;
+        let async_right = unsafe { GetAsyncKeyState(VK_RMENU) } as u16 & 0x8000 != 0;
+        (
+            cached_left || async_left,
+            cached_right || async_right,
+            cached_left,
+            cached_right,
+        )
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let state = super::MODIFIERS_STATE.lock().unwrap();
-        let left = state.get(&Key::Alt) == Some(&true);
-        let right = state.get(&Key::AltGr) == Some(&true);
-        alt_space_action(left, right)
+        (cached_left, cached_right, cached_left, cached_right)
     }
+}
+
+#[cfg(feature = "flutter")]
+fn match_alt_space_tab_switch(event: &rdev::Event) -> Option<&'static str> {
+    use rdev::EventType;
+    let EventType::KeyPress(key) = event.event_type else {
+        return None;
+    };
+    if !matches!(
+        key,
+        rdev::Key::Space | rdev::Key::LeftArrow | rdev::Key::RightArrow
+    ) {
+        return None;
+    }
+    let (left, right, cached_left, cached_right) = alt_tab_modifiers();
+    let action = alt_tab_action(key, left, right);
+    if left || right || cached_left || cached_right {
+        hbb_common::throttled_log!(std::time::Duration::from_secs(1), debug,
+            "alt-tab: key={:?} left={} right={} cached=({},{}) action={:?}",
+            key, left, right, cached_left, cached_right, action);
+    }
+    action
 }
 
 /// Match `event` against the cached bindings; if it matched, push a
@@ -859,7 +902,17 @@ mod tests {
             (true, true, None),
         ] {
             assert_eq!(alt_space_action(left, right), expected);
+            assert_eq!(alt_tab_action(rdev::Key::Space, left, right), expected);
         }
+        assert_eq!(
+            alt_tab_action(rdev::Key::LeftArrow, true, false),
+            Some(action_id::SWITCH_TAB_PREV)
+        );
+        assert_eq!(
+            alt_tab_action(rdev::Key::RightArrow, false, true),
+            Some(action_id::SWITCH_TAB_NEXT)
+        );
+        assert_eq!(alt_tab_action(rdev::Key::LeftArrow, false, false), None);
     }
 
     #[test]
