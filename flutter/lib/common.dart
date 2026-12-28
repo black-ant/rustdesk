@@ -1055,6 +1055,46 @@ void showToast(String text,
   });
 }
 
+OverlayEntry? _tabSwitchOverlayEntry;
+int _tabSwitchOverlayGeneration = 0;
+
+void showTabSwitchOverlay(String label) {
+  final overlayState = globalKey.currentState?.overlay;
+  if (overlayState == null) return;
+  _tabSwitchOverlayEntry?.remove();
+  final generation = ++_tabSwitchOverlayGeneration;
+  final entry = OverlayEntry(builder: (context) {
+    return IgnorePointer(
+        child: Center(
+            child: Container(
+              decoration: BoxDecoration(
+                color: MyTheme.color(context).toastBg,
+                borderRadius: const BorderRadius.all(
+                  Radius.circular(12),
+                ),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    decoration: TextDecoration.none,
+                    fontWeight: FontWeight.w400,
+                    fontSize: 20,
+                    color: MyTheme.color(context).toastText),
+              ),
+            )));
+  });
+  _tabSwitchOverlayEntry = entry;
+  overlayState.insert(entry);
+  Future.delayed(const Duration(milliseconds: 1200), () {
+    if (_tabSwitchOverlayGeneration == generation) {
+      entry.remove();
+      _tabSwitchOverlayEntry = null;
+    }
+  });
+}
+
 // TODO
 // - Remove argument "contentPadding", no need for it, all should look the same.
 // - Remove "required" for argument "content". See simple confirm dialog "delete peer", only title and actions are used. No need to "content: SizedBox.shrink()".

@@ -249,6 +249,7 @@ class DesktopTab extends StatefulWidget {
   final TabBuilder? tabBuilder;
   final LabelGetter? labelGetter;
   final double? maxLabelWidth;
+  final double? minLabelWidth;
   final Color? selectedTabBackgroundColor;
   final Color? unSelectedTabBackgroundColor;
   final Color? selectedBorderColor;
@@ -274,6 +275,7 @@ class DesktopTab extends StatefulWidget {
     this.tabBuilder,
     this.labelGetter,
     this.maxLabelWidth,
+    this.minLabelWidth,
     this.selectedTabBackgroundColor,
     this.unSelectedTabBackgroundColor,
     this.selectedBorderColor,
@@ -310,6 +312,7 @@ class _DesktopTabState extends State<DesktopTab>
   TabBuilder? get tabBuilder => widget.tabBuilder;
   LabelGetter? get labelGetter => widget.labelGetter;
   double? get maxLabelWidth => widget.maxLabelWidth;
+  double? get minLabelWidth => widget.minLabelWidth;
   Color? get selectedTabBackgroundColor => widget.selectedTabBackgroundColor;
   Color? get unSelectedTabBackgroundColor =>
       widget.unSelectedTabBackgroundColor;
@@ -688,6 +691,7 @@ class _DesktopTabState extends State<DesktopTab>
                               tabMenuBuilder: tabMenuBuilder,
                               labelGetter: labelGetter,
                               maxLabelWidth: maxLabelWidth,
+                              minLabelWidth: minLabelWidth,
                               selectedTabBackgroundColor:
                                   selectedTabBackgroundColor,
                               unSelectedTabBackgroundColor:
@@ -944,6 +948,7 @@ class _ListView extends StatelessWidget {
   final TabMenuBuilder? tabMenuBuilder;
   final LabelGetter? labelGetter;
   final double? maxLabelWidth;
+  final double? minLabelWidth;
   final Color? selectedTabBackgroundColor;
   final Color? selectedBorderColor;
   final Color? unSelectedTabBackgroundColor;
@@ -957,6 +962,7 @@ class _ListView extends StatelessWidget {
     this.tabMenuBuilder,
     this.labelGetter,
     this.maxLabelWidth,
+    this.minLabelWidth,
     this.selectedTabBackgroundColor,
     this.unSelectedTabBackgroundColor,
     this.selectedBorderColor,
@@ -1027,6 +1033,7 @@ class _ListView extends StatelessWidget {
                     tabBuilder: tabBuilder,
                     tabMenuBuilder: tabMenuBuilder,
                     maxLabelWidth: maxLabelWidth,
+                    minLabelWidth: minLabelWidth,
                     selectedTabBackgroundColor: selectedTabBackgroundColor ??
                         MyTheme.tabbar(context).selectedTabBackgroundColor,
                     unSelectedTabBackgroundColor: unSelectedTabBackgroundColor,
@@ -1055,6 +1062,7 @@ class _Tab extends StatefulWidget {
   final TabBuilder? tabBuilder;
   final TabMenuBuilder? tabMenuBuilder;
   final double? maxLabelWidth;
+  final double? minLabelWidth;
   final Color? selectedTabBackgroundColor;
   final Color? unSelectedTabBackgroundColor;
   final Color? selectedBorderColor;
@@ -1074,6 +1082,7 @@ class _Tab extends StatefulWidget {
     required this.onClose,
     required this.onTap,
     this.maxLabelWidth,
+    this.minLabelWidth,
     this.selectedTabBackgroundColor,
     this.unSelectedTabBackgroundColor,
     this.selectedBorderColor,
@@ -1101,8 +1110,12 @@ class _TabState extends State<_Tab> with RestorationMixin {
               : MyTheme.tabbar(context).unSelectedTabIconColor,
         ).paddingOnly(right: 5));
     final labelWidget = Obx(() {
+      final maxWidth = widget.maxLabelWidth ?? 200;
+      final minWidth = widget.minLabelWidth == null
+          ? 0.0
+          : min(widget.minLabelWidth!, maxWidth);
       return ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: widget.maxLabelWidth ?? 200),
+          constraints: BoxConstraints(minWidth: minWidth, maxWidth: maxWidth),
           child: Tooltip(
             message:
                 widget.tabType == DesktopTabType.main ? '' : widget.label.value,

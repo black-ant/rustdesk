@@ -14,7 +14,8 @@ import '../common/widgets/toolbar.dart'
 import '../consts.dart';
 import '../desktop/widgets/remote_toolbar.dart' show ToolbarState;
 import 'chat_model.dart' show ChatModel, MessageKey, VoiceCallStatus;
-import '../desktop/widgets/tabbar_widget.dart' show DesktopTabController;
+import '../desktop/widgets/tabbar_widget.dart'
+    show DesktopTab, DesktopTabController;
 import '../models/model.dart';
 import '../models/platform_model.dart';
 import '../models/state_model.dart';
@@ -426,12 +427,14 @@ void registerSessionShortcutActions(
   // standard practice is to favour next/prev navigation.
   if (tabController != null) {
     void switchTabBy(int delta) {
-      final tabs = tabController.state.value.tabs;
+      final state = tabController.state.value;
+      final tabs = state.tabs;
       if (tabs.length <= 1) return;
-      final cur = tabs.indexWhere((t) => t.key == ffi.id);
-      if (cur < 0) return;
+      final cur = state.selected;
+      if (cur < 0 || cur >= tabs.length) return;
       final next = (cur + delta + tabs.length) % tabs.length;
       tabController.jumpTo(next);
+      showTabSwitchOverlay(DesktopTab.tablabelGetter(tabs[next].key).value);
     }
 
     ffi.shortcutModel
