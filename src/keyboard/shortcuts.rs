@@ -467,18 +467,35 @@ pub fn transfer_released_modifiers(from: &hbb_common::SessionID, to: &hbb_common
 /// to the previous tab, Right Alt + Space to the next tab. Both run on key
 /// release like the other tab-switch actions.
 #[cfg(feature = "flutter")]
+fn alt_space_action(left: bool, right: bool) -> Option<&'static str> {
+    match (left, right) {
+        (true, false) => Some(action_id::SWITCH_TAB_PREV),
+        (false, true) => Some(action_id::SWITCH_TAB_NEXT),
+        _ => None,
+    }
+}
+
+#[cfg(feature = "flutter")]
 fn match_alt_space_tab_switch(event: &rdev::Event) -> Option<&'static str> {
     use rdev::{EventType, Key};
     if !matches!(event.event_type, EventType::KeyPress(Key::Space)) {
         return None;
     }
-    let state = super::MODIFIERS_STATE.lock().unwrap();
-    let left = state.get(&Key::Alt) == Some(&true);
-    let right = state.get(&Key::AltGr) == Some(&true);
-    match (left, right) {
-        (true, false) => Some(action_id::SWITCH_TAB_PREV),
-        (false, true) => Some(action_id::SWITCH_TAB_NEXT),
-        _ => None,
+    #[cfg(target_os = "windows")]
+    {
+        // Read the live physical Alt state: a fast Alt+Space chord can reach
+        // the matcher before the cached MODIFIERS_STATE reflects Alt's keydown.
+        use winapi::um::winuser::{GetAsyncKeyState, VK_LMENU, VK_RMENU};
+        let left = unsafe { GetAsyncKeyState(VK_LMENU) } as u16 & 0x8000 != 0;
+        let right = unsafe { GetAsyncKeyState(VK_RMENU) } as u16 & 0x8000 != 0;
+        alt_space_action(left, right)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let state = super::MODIFIERS_STATE.lock().unwrap();
+        let left = state.get(&Key::Alt) == Some(&true);
+        let right = state.get(&Key::AltGr) == Some(&true);
+        alt_space_action(left, right)
     }
 }
 
@@ -835,23 +852,14 @@ mod tests {
     #[cfg(feature = "flutter")]
     #[test]
     fn alt_space_switches_tabs_by_side() {
-        let event = make_press(rdev::Key::Space);
         for (left, right, expected) in [
             (true, false, Some(action_id::SWITCH_TAB_PREV)),
             (false, true, Some(action_id::SWITCH_TAB_NEXT)),
             (false, false, None),
             (true, true, None),
         ] {
-            {
-                let mut state = super::super::MODIFIERS_STATE.lock().unwrap();
-                state.insert(rdev::Key::Alt, left);
-                state.insert(rdev::Key::AltGr, right);
-            }
-            assert_eq!(match_alt_space_tab_switch(&event), expected);
+            assert_eq!(alt_space_action(left, right), expected);
         }
-        let mut state = super::super::MODIFIERS_STATE.lock().unwrap();
-        state.insert(rdev::Key::Alt, false);
-        state.insert(rdev::Key::AltGr, false);
     }
 
     #[test]

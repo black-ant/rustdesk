@@ -1068,26 +1068,32 @@ void showTabSwitchOverlay(String label) {
         child: Center(
             child: Container(
               decoration: BoxDecoration(
-                color: MyTheme.color(context).toastBg,
-                borderRadius: const BorderRadius.all(
-                  Radius.circular(12),
-                ),
+                color: Colors.white,
+                borderRadius: const BorderRadius.all(Radius.circular(6)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.25),
+                    blurRadius: 12,
+                    spreadRadius: 1,
+                  ),
+                ],
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
               child: Text(
                 label,
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                     decoration: TextDecoration.none,
-                    fontWeight: FontWeight.w400,
-                    fontSize: 20,
-                    color: MyTheme.color(context).toastText),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 30,
+                    color: Colors.black),
               ),
             )));
   });
   _tabSwitchOverlayEntry = entry;
   overlayState.insert(entry);
-  Future.delayed(const Duration(milliseconds: 1200), () {
+  Future.delayed(const Duration(milliseconds: 1500), () {
     if (_tabSwitchOverlayGeneration == generation) {
       entry.remove();
       _tabSwitchOverlayEntry = null;
