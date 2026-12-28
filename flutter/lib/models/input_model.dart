@@ -17,6 +17,7 @@ import '../../models/model.dart';
 import '../../models/platform_model.dart';
 import '../../models/shortcut_model.dart';
 import '../../models/state_model.dart';
+import '../common/widgets/keyboard_shortcuts/shortcut_constants.dart';
 import '../common/widgets/keyboard_shortcuts/shortcut_utils.dart';
 import 'input_modifier_utils.dart';
 import 'local_flutter_shortcuts.dart';
@@ -755,6 +756,7 @@ class InputModel {
 
   KeyEventResult handleRawKeyEvent(RawKeyEvent e) {
     if (_localFlutterShortcuts.tryDispatchRaw(e)) return KeyEventResult.handled;
+    if (_tryDispatchFixedAltSpaceTabRaw(e)) return KeyEventResult.handled;
     if (isViewOnly) {
       if (isWeb && !isInputSourceFlutter) return KeyEventResult.ignored;
       _tryDispatchRawFlutterShortcut(e, releaseModifiers: false);
@@ -851,6 +853,7 @@ class InputModel {
 
   KeyEventResult handleKeyEvent(KeyEvent e) {
     if (_localFlutterShortcuts.tryDispatch(e)) return KeyEventResult.handled;
+    if (_tryDispatchFixedAltSpaceTab(e)) return KeyEventResult.handled;
     if (isViewOnly) {
       if (isWeb && !isInputSourceFlutter) return KeyEventResult.ignored;
       _tryDispatchFlutterShortcut(e, releaseModifiers: false);
@@ -1000,6 +1003,31 @@ class InputModel {
                 shift: false,
                 command: false,
               ));
+  }
+
+  bool _tryDispatchFixedAltSpaceTab(KeyEvent e) =>
+      _localFlutterShortcuts.tryDispatch(
+        e,
+        viewOnly: isViewOnly,
+        match: () => _matchFixedAltSpaceTab(e.physicalKey),
+        releaseModifiers: _releaseFlutterShortcutModifiers,
+      );
+
+  bool _tryDispatchFixedAltSpaceTabRaw(RawKeyEvent e) =>
+      _localFlutterShortcuts.tryDispatchRaw(
+        e,
+        viewOnly: isViewOnly,
+        match: () => _matchFixedAltSpaceTab(e.physicalKey),
+        releaseModifiers: () => _releaseFlutterShortcutModifiers(raw: true),
+      );
+
+  String? _matchFixedAltSpaceTab(PhysicalKeyboardKey key) {
+    if (isViewCamera || key != PhysicalKeyboardKey.space) return null;
+    final pressed = HardwareKeyboard.instance.physicalKeysPressed;
+    final left = pressed.contains(PhysicalKeyboardKey.altLeft);
+    final right = pressed.contains(PhysicalKeyboardKey.altRight);
+    if (left == right) return null;
+    return left ? kShortcutActionSwitchTabPrev : kShortcutActionSwitchTabNext;
   }
 
   bool _tryDispatchFlutterShortcut(KeyEvent e, {bool releaseModifiers = true}) {

@@ -462,6 +462,26 @@ pub fn transfer_released_modifiers(from: &hbb_common::SessionID, to: &hbb_common
     }
 }
 
+/// Fixed local tab-switch hotkeys, active while keyboard capture is owned by a
+/// session and independent of the configurable bindings: Left Alt + Space goes
+/// to the previous tab, Right Alt + Space to the next tab. Both run on key
+/// release like the other tab-switch actions.
+#[cfg(feature = "flutter")]
+fn match_alt_space_tab_switch(event: &rdev::Event) -> Option<&'static str> {
+    use rdev::{EventType, Key};
+    if !matches!(event.event_type, EventType::KeyPress(Key::Space)) {
+        return None;
+    }
+    let state = super::MODIFIERS_STATE.lock().unwrap();
+    let left = state.get(&Key::Alt) == Some(&true);
+    let right = state.get(&Key::AltGr) == Some(&true);
+    match (left, right) {
+        (true, false) => Some(action_id::SWITCH_TAB_PREV),
+        (false, true) => Some(action_id::SWITCH_TAB_NEXT),
+        _ => None,
+    }
+}
+
 /// Match `event` against the cached bindings; if it matched, push a
 /// `shortcut_triggered` Flutter session event and return `true` so the caller
 /// can `return` early. Returns `false` when no shortcut fired (caller should
@@ -523,7 +543,8 @@ pub fn try_dispatch(
     // while it is held must not consume the key-up owed to the remote.
     let action_id = match event.event_type {
         EventType::KeyPress(key) if super::TO_RELEASE.lock().unwrap().contains_key(&key) => None,
-        _ => match_event(event),
+        _ => match_event(event)
+            .or_else(|| match_alt_space_tab_switch(event).map(str::to_owned)),
     };
     let Some(action_id) = action_id else {
         restore_remote_modifiers(sid, event, keyboard_mode, peer, &send);
@@ -809,6 +830,28 @@ mod tests {
         let bindings = Bindings { enabled: true, pass_through: false, bindings: default_bindings() };
         let result = match_normalized("p", &[Modifier::Primary, Modifier::Alt, Modifier::Shift], &bindings);
         assert_eq!(result, Some(action_id::SCREENSHOT));
+    }
+
+    #[cfg(feature = "flutter")]
+    #[test]
+    fn alt_space_switches_tabs_by_side() {
+        let event = make_press(rdev::Key::Space);
+        for (left, right, expected) in [
+            (true, false, Some(action_id::SWITCH_TAB_PREV)),
+            (false, true, Some(action_id::SWITCH_TAB_NEXT)),
+            (false, false, None),
+            (true, true, None),
+        ] {
+            {
+                let mut state = super::super::MODIFIERS_STATE.lock().unwrap();
+                state.insert(rdev::Key::Alt, left);
+                state.insert(rdev::Key::AltGr, right);
+            }
+            assert_eq!(match_alt_space_tab_switch(&event), expected);
+        }
+        let mut state = super::super::MODIFIERS_STATE.lock().unwrap();
+        state.insert(rdev::Key::Alt, false);
+        state.insert(rdev::Key::AltGr, false);
     }
 
     #[test]
