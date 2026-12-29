@@ -462,84 +462,34 @@ pub fn transfer_released_modifiers(from: &hbb_common::SessionID, to: &hbb_common
     }
 }
 
-/// Fixed local tab-switch hotkeys, active while keyboard capture is owned by a
-/// session and independent of the configurable bindings: Left Alt + Space goes
-/// to the previous tab, Right Alt + Space to the next tab; Alt + Left/Right
-/// arrow give the same result without colliding with the Windows system menu.
-/// Both run on key release like the other tab-switch actions.
+/// Fixed local tab-switch hotkey, active while keyboard capture is owned by a
+/// session and independent of the configurable bindings: Alt + Space cycles to
+/// the next tab. Runs on key release like the other tab-switch actions.
 #[cfg(feature = "flutter")]
-fn alt_space_action(left: bool, right: bool) -> Option<&'static str> {
-    match (left, right) {
-        (true, false) => Some(action_id::SWITCH_TAB_PREV),
-        (false, true) => Some(action_id::SWITCH_TAB_NEXT),
-        _ => None,
-    }
-}
-
-#[cfg(feature = "flutter")]
-fn alt_tab_action(key: rdev::Key, left: bool, right: bool) -> Option<&'static str> {
-    if !left && !right {
+fn match_alt_space_tab_switch(event: &rdev::Event) -> Option<&'static str> {
+    use rdev::{EventType, Key};
+    if !matches!(event.event_type, EventType::KeyPress(Key::Space)) {
         return None;
     }
-    match key {
-        rdev::Key::Space => alt_space_action(left, right),
-        rdev::Key::LeftArrow => Some(action_id::SWITCH_TAB_PREV),
-        rdev::Key::RightArrow => Some(action_id::SWITCH_TAB_NEXT),
-        _ => None,
-    }
-}
-
-/// Combine the cached modifier state (from the grab loop's event stream) with
-/// the live physical key state on Windows: either source seeing Alt is enough,
-/// so a fast chord is not lost when one of them lags.
-#[cfg(feature = "flutter")]
-fn alt_tab_modifiers() -> (bool, bool, bool, bool) {
-    use rdev::Key;
-    let (cached_left, cached_right) = {
+    let cached = {
         let state = super::MODIFIERS_STATE.lock().unwrap();
-        (
-            state.get(&Key::Alt) == Some(&true),
-            state.get(&Key::AltGr) == Some(&true),
-        )
+        state.get(&Key::Alt) == Some(&true) || state.get(&Key::AltGr) == Some(&true)
     };
     #[cfg(target_os = "windows")]
     {
         use winapi::um::winuser::{GetAsyncKeyState, VK_LMENU, VK_RMENU};
-        let async_left = unsafe { GetAsyncKeyState(VK_LMENU) } as u16 & 0x8000 != 0;
-        let async_right = unsafe { GetAsyncKeyState(VK_RMENU) } as u16 & 0x8000 != 0;
-        (
-            cached_left || async_left,
-            cached_right || async_right,
-            cached_left,
-            cached_right,
-        )
+        let live = unsafe { GetAsyncKeyState(VK_LMENU) } as u16 & 0x8000 != 0
+            || unsafe { GetAsyncKeyState(VK_RMENU) } as u16 & 0x8000 != 0;
+        if cached || live {
+            Some(action_id::SWITCH_TAB_NEXT)
+        } else {
+            None
+        }
     }
     #[cfg(not(target_os = "windows"))]
     {
-        (cached_left, cached_right, cached_left, cached_right)
+        cached.then_some(action_id::SWITCH_TAB_NEXT)
     }
-}
-
-#[cfg(feature = "flutter")]
-fn match_alt_space_tab_switch(event: &rdev::Event) -> Option<&'static str> {
-    use rdev::EventType;
-    let EventType::KeyPress(key) = event.event_type else {
-        return None;
-    };
-    if !matches!(
-        key,
-        rdev::Key::Space | rdev::Key::LeftArrow | rdev::Key::RightArrow
-    ) {
-        return None;
-    }
-    let (left, right, cached_left, cached_right) = alt_tab_modifiers();
-    let action = alt_tab_action(key, left, right);
-    if left || right || cached_left || cached_right {
-        hbb_common::throttled_log!(std::time::Duration::from_secs(1), debug,
-            "alt-tab: key={:?} left={} right={} cached=({},{}) action={:?}",
-            key, left, right, cached_left, cached_right, action);
-    }
-    action
 }
 
 /// Match `event` against the cached bindings; if it matched, push a
@@ -894,25 +844,25 @@ mod tests {
 
     #[cfg(feature = "flutter")]
     #[test]
-    fn alt_space_switches_tabs_by_side() {
-        for (left, right, expected) in [
-            (true, false, Some(action_id::SWITCH_TAB_PREV)),
-            (false, true, Some(action_id::SWITCH_TAB_NEXT)),
-            (false, false, None),
-            (true, true, None),
-        ] {
-            assert_eq!(alt_space_action(left, right), expected);
-            assert_eq!(alt_tab_action(rdev::Key::Space, left, right), expected);
+    fn alt_space_switches_to_next_tab() {
+        for alt in [false, true] {
+            {
+                let mut state = super::super::MODIFIERS_STATE.lock().unwrap();
+                state.insert(rdev::Key::Alt, alt);
+                state.insert(rdev::Key::AltGr, false);
+            }
+            assert_eq!(
+                match_alt_space_tab_switch(&make_press(rdev::Key::Space)),
+                alt.then_some(action_id::SWITCH_TAB_NEXT)
+            );
+            assert_eq!(
+                match_alt_space_tab_switch(&make_press(rdev::Key::RightArrow)),
+                None
+            );
         }
-        assert_eq!(
-            alt_tab_action(rdev::Key::LeftArrow, true, false),
-            Some(action_id::SWITCH_TAB_PREV)
-        );
-        assert_eq!(
-            alt_tab_action(rdev::Key::RightArrow, false, true),
-            Some(action_id::SWITCH_TAB_NEXT)
-        );
-        assert_eq!(alt_tab_action(rdev::Key::LeftArrow, false, false), None);
+        let mut state = super::super::MODIFIERS_STATE.lock().unwrap();
+        state.insert(rdev::Key::Alt, false);
+        state.insert(rdev::Key::AltGr, false);
     }
 
     #[test]

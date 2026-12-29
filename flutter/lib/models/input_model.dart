@@ -1022,23 +1022,13 @@ class InputModel {
       );
 
   String? _matchFixedAltSpaceTab(PhysicalKeyboardKey key) {
-    if (isViewCamera) return null;
-    if (key != PhysicalKeyboardKey.space &&
-        key != PhysicalKeyboardKey.arrowLeft &&
-        key != PhysicalKeyboardKey.arrowRight) {
+    if (isViewCamera || key != PhysicalKeyboardKey.space) return null;
+    final pressed = HardwareKeyboard.instance.physicalKeysPressed;
+    if (!pressed.contains(PhysicalKeyboardKey.altLeft) &&
+        !pressed.contains(PhysicalKeyboardKey.altRight)) {
       return null;
     }
-    final pressed = HardwareKeyboard.instance.physicalKeysPressed;
-    final left = pressed.contains(PhysicalKeyboardKey.altLeft);
-    final right = pressed.contains(PhysicalKeyboardKey.altRight);
-    if (key == PhysicalKeyboardKey.arrowLeft && (left || right)) {
-      return kShortcutActionSwitchTabPrev;
-    }
-    if (key == PhysicalKeyboardKey.arrowRight && (left || right)) {
-      return kShortcutActionSwitchTabNext;
-    }
-    if (left == right) return null;
-    return left ? kShortcutActionSwitchTabPrev : kShortcutActionSwitchTabNext;
+    return kShortcutActionSwitchTabNext;
   }
 
   bool _tryDispatchFlutterShortcut(KeyEvent e, {bool releaseModifiers = true}) {
