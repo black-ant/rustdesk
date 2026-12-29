@@ -1024,11 +1024,10 @@ class InputModel {
   String? _matchFixedAltSpaceTab(PhysicalKeyboardKey key) {
     if (isViewCamera || key != PhysicalKeyboardKey.space) return null;
     final pressed = HardwareKeyboard.instance.physicalKeysPressed;
-    if (!pressed.contains(PhysicalKeyboardKey.altLeft) &&
-        !pressed.contains(PhysicalKeyboardKey.altRight)) {
-      return null;
-    }
-    return kShortcutActionSwitchTabNext;
+    final left = pressed.contains(PhysicalKeyboardKey.altLeft);
+    final right = pressed.contains(PhysicalKeyboardKey.altRight);
+    if (left == right) return null;
+    return left ? kShortcutActionSwitchTabPrev : kShortcutActionSwitchTabNext;
   }
 
   bool _tryDispatchFlutterShortcut(KeyEvent e, {bool releaseModifiers = true}) {
