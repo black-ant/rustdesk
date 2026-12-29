@@ -2240,6 +2240,81 @@ void renameDialog(
   });
 }
 
+void editPeerTabOrderDialog(
+    {required String oldNum, required ValueChanged<String> onSubmit}) async {
+  RxBool isInProgress = false.obs;
+  var controller = TextEditingController(text: oldNum);
+  final formKey = GlobalKey<FormState>();
+  gFFI.dialogManager.show((setState, close, context) {
+    submit() async {
+      String text = controller.text.trim();
+      if (formKey.currentState?.validate() == false) {
+        return;
+      }
+      isInProgress.value = true;
+      onSubmit(text);
+      close();
+      isInProgress.value = false;
+    }
+
+    cancel() => close();
+
+    return CustomAlertDialog(
+      title: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.sort_rounded, color: MyTheme.accent),
+          Text(translate('Set tab order number')).paddingOnly(left: 10),
+        ],
+      ),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            child: Form(
+              key: formKey,
+              child: TextFormField(
+                controller: controller,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: translate('Set tab order number'),
+                  helperText: translate('Tab order tip'),
+                ),
+                validator: (v) {
+                  final s = (v ?? '').trim();
+                  if (s.isEmpty) return null;
+                  if (int.tryParse(s) == null) {
+                    return translate('Tab order invalid');
+                  }
+                  return null;
+                },
+              ).workaroundFreezeLinuxMint(),
+            ),
+          ),
+          Obx(() =>
+              isInProgress.value ? const LinearProgressIndicator() : Offstage())
+        ],
+      ),
+      actions: [
+        dialogButton(
+          "Cancel",
+          icon: Icon(Icons.close_rounded),
+          onPressed: cancel,
+          isOutline: true,
+        ),
+        dialogButton(
+          "OK",
+          icon: Icon(Icons.done_rounded),
+          onPressed: submit,
+        ),
+      ],
+      onSubmit: submit,
+      onCancel: cancel,
+    );
+  });
+}
+
 void changeBot({Function()? callback}) async {
   if (bind.mainHasValidBotSync()) {
     await bind.mainSetOption(key: "bot", value: "");

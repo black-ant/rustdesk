@@ -602,7 +602,36 @@ abstract class BasePeerCard extends StatelessWidget {
     if (!isWeb) {
       menuItems.add(await _forceAlwaysRelayAction(peer.id));
     }
+    if (isDesktop) {
+      menuItems.add(_setTabOrderNumAction(peer.id));
+    }
     return menuItems;
+  }
+
+  MenuEntryBase<String> _setTabOrderNumAction(String id) {
+    return MenuEntryButton<String>(
+      childBuilder: (TextStyle? style) => Text(
+        translate('Set tab order number'),
+        style: style,
+      ),
+      proc: () async {
+        final oldNum = bind.mainGetPeerOptionSync(
+            id: id, key: kOptionPeerTabOrderNum);
+        editPeerTabOrderDialog(
+          oldNum: oldNum,
+          onSubmit: (String newNum) async {
+            if (newNum != oldNum) {
+              await bind.mainSetPeerOption(
+                  id: id, key: kOptionPeerTabOrderNum, value: newNum);
+              showToast(translate('Successful'));
+              _update();
+            }
+          },
+        );
+      },
+      padding: menuPadding,
+      dismissOnClicked: true,
+    );
   }
 
   MenuEntryButton<String> _connectCommonAction(
