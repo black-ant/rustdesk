@@ -849,7 +849,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("mcp-server-tip", ""),
         ("An MCP client wants to connect to {} and take initial control. Your input is blocked until you take over. Allow?", ""),
         ("Set tab order number", ""),
-        ("Tab order tip", ""),
-        ("Tab order invalid", ""),
+        ("Clear tab order", ""),
+        ("Order", ""),
    ].iter().cloned().collect();
 }

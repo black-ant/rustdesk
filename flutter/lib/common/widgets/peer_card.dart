@@ -26,6 +26,67 @@ final peerCardUiType = PeerUiType.grid.obs;
 
 bool? hideUsernameOnCard;
 
+class _TabOrderDropdown extends StatefulWidget {
+  final String peerId;
+  const _TabOrderDropdown({required this.peerId, Key? key}) : super(key: key);
+
+  @override
+  State<_TabOrderDropdown> createState() => _TabOrderDropdownState();
+}
+
+class _TabOrderDropdownState extends State<_TabOrderDropdown> {
+  late String _order;
+
+  @override
+  void initState() {
+    super.initState();
+    _order = bind.mainGetPeerOptionSync(
+        id: widget.peerId, key: kOptionPeerTabOrderNum);
+  }
+
+  Future<void> _select(int? value) async {
+    final next = value == null ? '' : '$value';
+    setState(() => _order = next);
+    await bind.mainSetPeerOption(
+        id: widget.peerId, key: kOptionPeerTabOrderNum, value: next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasOrder = _order.isNotEmpty;
+    return PopupMenuButton<int?>(
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(),
+      tooltip: translate('Set tab order number'),
+      color: CustomPopupMenuTheme.commonColor,
+      onSelected: _select,
+      itemBuilder: (context) => [
+        PopupMenuItem<int?>(
+          value: null,
+          child: Text(translate('Clear tab order')),
+        ),
+        for (var i = 1; i <= 10; i++)
+          PopupMenuItem<int?>(value: i, child: Text('$i')),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: hasOrder ? MyTheme.accent : Colors.black26,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          hasOrder ? _order : translate('Order'),
+          style: TextStyle(
+            color: hasOrder ? Colors.white : Colors.white70,
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PeerCard extends StatefulWidget {
   final Peer peer;
   final PeerTabIndex tab;
@@ -236,6 +297,8 @@ class _PeerCardState extends State<_PeerCard>
                     ],
                   ).marginOnly(top: 2),
                 ),
+                if (isDesktop)
+                  _TabOrderDropdown(peerId: peer.id).marginOnly(right: 2),
                 isPortrait
                     ? checkBoxOrActionMorePortrait(peer)
                     : checkBoxOrActionMoreLandscape(peer, isTile: true),
@@ -376,6 +439,8 @@ class _PeerCardState extends State<_PeerCard>
                           style: Theme.of(context).textTheme.titleSmall,
                         )),
                       ]).paddingSymmetric(vertical: 8)),
+                      if (isDesktop)
+                        _TabOrderDropdown(peerId: peer.id).marginOnly(right: 4),
                       checkBoxOrActionMoreLandscape(peer, isTile: false),
                     ],
                   ).paddingSymmetric(horizontal: 12.0),
@@ -602,36 +667,7 @@ abstract class BasePeerCard extends StatelessWidget {
     if (!isWeb) {
       menuItems.add(await _forceAlwaysRelayAction(peer.id));
     }
-    if (isDesktop) {
-      menuItems.add(_setTabOrderNumAction(peer.id));
-    }
     return menuItems;
-  }
-
-  MenuEntryBase<String> _setTabOrderNumAction(String id) {
-    return MenuEntryButton<String>(
-      childBuilder: (TextStyle? style) => Text(
-        translate('Set tab order number'),
-        style: style,
-      ),
-      proc: () async {
-        final oldNum = bind.mainGetPeerOptionSync(
-            id: id, key: kOptionPeerTabOrderNum);
-        editPeerTabOrderDialog(
-          oldNum: oldNum,
-          onSubmit: (String newNum) async {
-            if (newNum != oldNum) {
-              await bind.mainSetPeerOption(
-                  id: id, key: kOptionPeerTabOrderNum, value: newNum);
-              showToast(translate('Successful'));
-              _update();
-            }
-          },
-        );
-      },
-      padding: menuPadding,
-      dismissOnClicked: true,
-    );
   }
 
   MenuEntryButton<String> _connectCommonAction(

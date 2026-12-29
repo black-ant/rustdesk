@@ -430,9 +430,10 @@ void registerSessionShortcutActions(
       final state = tabController.state.value;
       final tabs = state.tabs;
       if (tabs.length <= 1) return;
-      final cur = state.selected;
-      if (cur < 0 || cur >= tabs.length) return;
-      final next = (cur + delta + tabs.length) % tabs.length;
+      final display = tabController.displayOrder();
+      final cur = display.indexOf(state.selected);
+      if (cur < 0) return;
+      final next = display[(cur + delta + display.length) % display.length];
       tabController.jumpTo(next);
       showTabSwitchOverlay(DesktopTab.tablabelGetter(tabs[next].key).value);
     }

@@ -106,32 +106,26 @@ class DesktopTabController {
 
   int get length => state.value.tabs.length;
 
-  int? _peerTabOrderNum(String key) => int.tryParse(
-      bind.mainGetPeerOptionSync(id: key, key: kOptionPeerTabOrderNum));
-
-  /// Insertion position that keeps numbered tabs in ascending order ahead of
-  /// unnumbered ones; tabs sharing a number are inserted at a random slot
-  /// within their group on each open.
-  int _insertIndexFor(TabInfo tab) {
+  /// Display order of tab indices by each peer's sort number (higher first),
+  /// with unnumbered tabs last and equal numbers keeping open order. Only the
+  /// tab bar uses this; [state.value.tabs] and the PageView stay in open order.
+  List<int> displayOrder() {
     final tabs = state.value.tabs;
-    final newOrder = _peerTabOrderNum(tab.key);
-    if (newOrder == null) return tabs.length;
-    int sameStart = -1;
-    int sameEnd = -1;
-    int insertBefore = -1;
-    for (int i = 0; i < tabs.length; i++) {
-      final order = _peerTabOrderNum(tabs[i].key);
-      if (order == newOrder) {
-        if (sameStart < 0) sameStart = i;
-        sameEnd = i + 1;
-      } else if (insertBefore < 0 && (order == null || order > newOrder)) {
-        insertBefore = i;
-      }
-    }
-    if (sameStart >= 0) {
-      return sameStart + Random().nextInt(sameEnd - sameStart + 1);
-    }
-    return insertBefore >= 0 ? insertBefore : tabs.length;
+    final indices = List<int>.generate(tabs.length, (i) => i);
+    final orders = List<int?>.generate(
+        tabs.length,
+        (i) => int.tryParse(bind.mainGetPeerOptionSync(
+            id: tabs[i].key, key: kOptionPeerTabOrderNum)));
+    indices.sort((a, b) {
+      final oa = orders[a];
+      final ob = orders[b];
+      if (oa == null && ob == null) return a.compareTo(b);
+      if (oa == null) return 1;
+      if (ob == null) return -1;
+      final cmp = ob.compareTo(oa);
+      return cmp != 0 ? cmp : a.compareTo(b);
+    });
+    return indices;
   }
 
   void add(TabInfo tab) {
@@ -141,14 +135,12 @@ class DesktopTabController {
     if (index >= 0) {
       toIndex = index;
     } else {
-      toIndex = tabType == DesktopTabType.remoteScreen
-          ? _insertIndexFor(tab)
-          : state.value.tabs.length;
       state.update((val) {
-        val!.tabs.insert(toIndex, tab);
+        val!.tabs.add(tab);
       });
       state.value.scrollController.itemCount = state.value.tabs.length;
-      assert(toIndex >= 0 && toIndex < state.value.tabs.length);
+      toIndex = state.value.tabs.length - 1;
+      assert(toIndex >= 0);
     }
     try {
       // tabPage has not been initialized, call `onSelected` at the end of initState
@@ -191,10 +183,12 @@ class DesktopTabController {
             val.pageController.jumpToPage(index);
           }
           val.scrollController.itemCount = val.tabs.length;
+          final displayPos = displayOrder().indexOf(index);
           if (val.scrollController.hasClients &&
-              val.scrollController.itemCount > index) {
+              displayPos >= 0 &&
+              val.scrollController.itemCount > displayPos) {
             val.scrollController
-                .scrollToItem(index, center: false, animate: true);
+                .scrollToItem(displayPos, center: false, animate: true);
           }
         }));
       }
@@ -311,9 +305,15 @@ class DesktopTab extends StatefulWidget {
     this.selectedBorderColor,
   }) : super(key: key);
 
-  static RxString tablabelGetter(String peerId) {
+  static RxString tablabelGetter(String peerId) =>
+      RxString(_tabLabelWithOrder(peerId));
+
+  static String _tabLabelWithOrder(String peerId) {
     final alias = bind.mainGetPeerOptionSync(id: peerId, key: 'alias');
-    return RxString(getDesktopTabLabel(peerId, alias));
+    final label = getDesktopTabLabel(peerId, alias);
+    final order = bind.mainGetPeerOptionSync(
+        id: peerId, key: kOptionPeerTabOrderNum);
+    return order.isEmpty ? label : '$order. $label';
   }
 
   @override
@@ -361,10 +361,8 @@ class _DesktopTabState extends State<DesktopTab>
 
   _DesktopTabState() : super();
 
-  static RxString tablabelGetter(String peerId) {
-    final alias = bind.mainGetPeerOptionSync(id: peerId, key: 'alias');
-    return RxString(getDesktopTabLabel(peerId, alias));
-  }
+  static RxString tablabelGetter(String peerId) =>
+      RxString(DesktopTab._tabLabelWithOrder(peerId));
 
   @override
   void initState() {
@@ -589,35 +587,6 @@ class _DesktopTabState extends State<DesktopTab>
   }
 
   List<Widget> _tabWidgets = [];
-  List<String> _tabWidgetKeys = [];
-
-  bool _sameTabKeys(List<String> keys, List<TabInfo> tabs) {
-    if (keys.length != tabs.length) return false;
-    for (int i = 0; i < tabs.length; i++) {
-      if (keys[i] != tabs[i].key) return false;
-    }
-    return true;
-  }
-
-  int _firstDifferentTabKey(List<String> keys, List<TabInfo> tabs) {
-    for (int i = 0; i < keys.length; i++) {
-      if (keys[i] != tabs[i].key) return i;
-    }
-    return keys.length;
-  }
-
-  /// True if [tabs] equals [keys] with exactly one key inserted at some index.
-  bool _isTabKeysWithOneInserted(List<String> keys, List<TabInfo> tabs) {
-    if (tabs.length != keys.length + 1) return false;
-    final insertAt = _firstDifferentTabKey(keys, tabs);
-    for (int i = 0; i < insertAt; i++) {
-      if (keys[i] != tabs[i].key) return false;
-    }
-    for (int i = insertAt; i < keys.length; i++) {
-      if (keys[i] != tabs[i + 1].key) return false;
-    }
-    return true;
-  }
 
   Widget _buildPageView() {
     final child = Container(
@@ -634,29 +603,20 @@ class _DesktopTabState extends State<DesktopTab>
 
               /// to-do refactor, separate connection state and UI state for remote session.
               /// [workaround] PageView children need an immutable list, after it has been passed into PageView
-              final tabs = state.value.tabs;
-              final tabLen = tabs.length;
-              if (tabLen == _tabWidgets.length &&
-                  _sameTabKeys(_tabWidgetKeys, tabs)) {
+              final tabLen = state.value.tabs.length;
+              if (tabLen == _tabWidgets.length) {
                 return _tabWidgets;
               } else if (_tabWidgets.isNotEmpty &&
-                  tabLen == _tabWidgets.length + 1 &&
-                  _tabWidgetKeys.length == _tabWidgets.length &&
-                  _isTabKeysWithOneInserted(_tabWidgetKeys, tabs)) {
+                  tabLen == _tabWidgets.length + 1) {
                 /// On add. Use the previous list(pointer) to prevent item's state init twice.
-                /// A numbered tab may be inserted in the middle, so insert its page at the
-                /// matching position instead of assuming it was appended at the end.
                 /// *[_tabWidgets.isNotEmpty] means TabsWindow(remote_tab_page or file_manager_tab_page) opened before, but was hidden. In this case, we have to reload, otherwise the child can't be built.
-                final insertAt = _firstDifferentTabKey(_tabWidgetKeys, tabs);
-                _tabWidgets.insert(insertAt, tabs[insertAt].page);
-                _tabWidgetKeys.insert(insertAt, tabs[insertAt].key);
+                _tabWidgets.add(state.value.tabs.last.page);
                 return _tabWidgets;
               } else {
                 /// On remove or change. Use new list(pointer) to reload list children so that items loading order is normal.
                 /// the Widgets in list must enable [AutomaticKeepAliveClientMixin]
-                final newList = tabs.map((v) => v.page).toList();
+                final newList = state.value.tabs.map((v) => v.page).toList();
                 _tabWidgets = newList;
-                _tabWidgetKeys = tabs.map((v) => v.key).toList();
                 return newList;
               }
             }())));
@@ -1069,9 +1029,13 @@ class _ListView extends StatelessWidget {
         physics: const BouncingScrollPhysics(),
         children: isHideSingleItem()
             ? List.empty()
-            : state.value.tabs.asMap().entries.map((e) {
-                final index = e.key;
-                final tab = e.value;
+            : () {
+                final display = controller.displayOrder();
+                final selectedPos = display.indexOf(state.value.selected);
+                return display.asMap().entries.map((e) {
+                final displayPos = e.key;
+                final index = e.value;
+                final tab = state.value.tabs[index];
                 final label = labelGetter == null
                     ? Rx<String>(tab.label)
                     : labelGetter!(tab.label);
@@ -1080,14 +1044,14 @@ class _ListView extends StatelessWidget {
                   onVisibilityChanged: onVisibilityChanged,
                   child: _Tab(
                     key: ValueKey(tab.key),
-                    index: index,
+                    index: displayPos,
                     tabInfoKey: tab.key,
                     label: label,
                     tabType: controller.tabType,
                     selectedIcon: tab.selectedIcon,
                     unselectedIcon: tab.unselectedIcon,
                     closable: tab.closable,
-                    selected: state.value.selected,
+                    selected: selectedPos,
                     onClose: () {
                       if (tab.onTabCloseButton != null) {
                         tab.onTabCloseButton!();
@@ -1113,7 +1077,8 @@ class _ListView extends StatelessWidget {
                   onPanStart: (e) {},
                   child: child,
                 );
-              }).toList()));
+                }).toList();
+              }()));
   }
 }
 
