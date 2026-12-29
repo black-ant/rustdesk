@@ -1928,6 +1928,8 @@ fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> ResultType<String>
             }
         }
     }
+    // Never recursively delete {path}: InstallLocation comes from the registry and
+    // may point to a shared parent folder. Remove only the files we created.
     Ok(format!(
         "
     {before_uninstall}
@@ -1935,8 +1937,11 @@ fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> ResultType<String>
     {uninstall_cert_cmd}
     reg delete {subkey} /f
     {uninstall_amyuni_idd}
-    if exist \"{path}\" rd /s /q \"{path}\"
-    if exist \"{start_menu}\" rd /s /q \"{start_menu}\"
+    if exist \"{path}\\{app_name}.exe\" del /f /q \"{path}\\{app_name}.exe\"
+    if exist \"{start_menu}\\{app_name}.lnk\" del /f /q \"{start_menu}\\{app_name}.lnk\"
+    if exist \"{start_menu}\\Uninstall {app_name}.lnk\" del /f /q \"{start_menu}\\Uninstall {app_name}.lnk\"
+    if exist \"{start_menu}\\{app_name} Tray.lnk\" del /f /q \"{start_menu}\\{app_name} Tray.lnk\"
+    if exist \"{start_menu}\" rd \"{start_menu}\"
     if exist \"%PUBLIC%\\Desktop\\{app_name}.lnk\" del /f /q \"%PUBLIC%\\Desktop\\{app_name}.lnk\"
     if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\" del /f /q \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\"
     ",
