@@ -302,5 +302,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Set tab order number", ""),
         ("Clear tab order", ""),
         ("Order", ""),
+        ("Open all windows by order", ""),
     ].iter().cloned().collect();
 }

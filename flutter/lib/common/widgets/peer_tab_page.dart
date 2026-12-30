@@ -239,6 +239,34 @@ class _PeerTabPageState extends State<PeerTabPage>
     return PeerViewDropdown();
   }
 
+  Widget _openAllByOrder(BuildContext context) {
+    return _hoverAction(
+      context: context,
+      toolTip: translate('Open all windows by order'),
+      onTap: () async {
+        final peers = gFFI.peerTabModel.currentTabCachedPeers;
+        final numbered = <(int order, int index)>[];
+        for (var i = 0; i < peers.length; i++) {
+          final peer = peers[i];
+          if (!peer.online) continue;
+          final order = int.tryParse(bind.mainGetPeerOptionSync(
+              id: peer.id, key: kOptionPeerTabOrderNum));
+          if (order != null) {
+            numbered.add((order, i));
+          }
+        }
+        numbered.sort((a, b) {
+          final cmp = b.$1.compareTo(a.$1);
+          return cmp != 0 ? cmp : a.$2.compareTo(b.$2);
+        });
+        for (final entry in numbered) {
+          await connect(context, peers[entry.$2].id);
+        }
+      },
+      child: Icon(Icons.playlist_play, size: 18),
+    );
+  }
+
   Widget _createMultiSelection() {
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
     final model = Provider.of<PeerTabModel>(context);
@@ -576,6 +604,7 @@ class _PeerTabPageState extends State<PeerTabPage>
     final model = Provider.of<PeerTabModel>(context);
     return [
       const PeerSearchBar().marginOnly(right: 13),
+      if (isDesktop) _openAllByOrder(context),
       _createRefresh(
           index: PeerTabIndex.ab, loading: gFFI.abModel.currentAbLoading),
       _createRefresh(
@@ -655,6 +684,7 @@ class _PeerTabPageState extends State<PeerTabPage>
             index: PeerTabIndex.group, loading: gFFI.groupModel.groupLoading),
     ];
     final List<Widget> dynamicActions = [
+      if (isDesktop) _openAllByOrder(context),
       if (model.currentTabCachedPeers.isNotEmpty) _createMultiSelection(),
       if (model.currentTab != PeerTabIndex.recent.index) PeerSortDropdown(),
       if (_showWebConsole(model)) _openWebConsole(),
